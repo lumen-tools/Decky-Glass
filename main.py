@@ -388,7 +388,7 @@ DEFAULT_SETTINGS = {
     "state": None,           # name of the loaded save state, if any
     "only_in_game": True,    # keep the Steam UI untouched
     "oled_defringe": False,  # Deck OLED only: reduce colour fringing (device setting, not per game)
-    "profiles": {},          # Steam app id -> per-game copy of PROFILE_KEYS (+ "name")
+    "profiles": {},          # Steam app id -> per-game copy of PROFILE_KEYS (+ "name", "on")
 }
 # Settings that a per-game profile overrides. "only_in_game" stays global.
 PROFILE_KEYS = ("enabled", "preset", "scale_mode", "system", "pixel_size", "game_height", "bilinear", "params",
@@ -1253,8 +1253,15 @@ class Plugin:
     @staticmethod
     def _active():
         """The settings in effect: the running game's profile, or the global settings."""
-        prof = Plugin.settings.get("profiles", {}).get(Plugin.app_id) if Plugin.app_id else None
+        prof = Plugin._profile(Plugin.app_id)
         return prof if prof is not None else Plugin.settings
+
+    @staticmethod
+    def _profile(app_id):
+        """The game's profile if it is switched on ("on"; profiles from before 1.6.3 have no such entry
+        and are on), else None. Switched off, a profile is kept until it is deleted."""
+        prof = Plugin.settings.get("profiles", {}).get(app_id) if app_id else None
+        return prof if prof is not None and prof.get("on", True) else None
 
     # ------------------------------------------------------------------ settings
     @staticmethod
@@ -1326,6 +1333,7 @@ class Plugin:
             "app_id": Plugin.app_id,
             "app_name": Plugin.app_name,
             "profile_active": a is not Plugin.settings,
+            "profile_exists": bool(Plugin.app_id) and Plugin.app_id in (Plugin.settings.get("profiles") or {}),
             "profile_count": len(Plugin.settings.get("profiles") or {}),
             # Decky Smooth Frames or Decky LS generating frames in this game (from the shared status)
             "frame_generation_by": [g.get("name") or g.get("plugin") for g in shared_game("deckglass", Plugin.app_id)
@@ -1816,7 +1824,8 @@ class Plugin:
         await Plugin._set_pause_reason("steam", appid == STEAM_UI_APPID and Plugin.game_seen_in_front)
 
     async def set_profile(self, enabled):
-        """Per-game switch: on = store the current settings for the running game."""
+        """Per-game switch. On: the running game's profile applies again; without one, the global
+        settings are copied into a new one. Off: the global settings apply, the profile is kept."""
         async with Plugin.lock:
             if not Plugin.app_id:
                 return {"ok": False, "error": "No game is running", "params": []}
@@ -1826,13 +1835,32 @@ class Plugin:
                     prof = {k: copy.deepcopy(Plugin.settings.get(k, DEFAULT_SETTINGS[k])) for k in PROFILE_KEYS}
                     prof["name"] = Plugin.app_name
                     profiles[Plugin.app_id] = prof
-            else:
-                profiles.pop(Plugin.app_id, None)
+                profiles[Plugin.app_id]["on"] = True
+            elif Plugin.app_id in profiles:
+                profiles[Plugin.app_id]["on"] = False
             Plugin._save()
             return await Plugin._apply()
 
+    async def get_profiles(self):
+        """The games with a profile, and the app ids of the installed Steam games among them."""
+        profiles = {a: str(p.get("name") or f"App {a}") for a, p in (Plugin.settings.get("profiles") or {}).items()}
+
+        def installed():
+            return [a for a in profiles if str(a).isdigit() and steam_install_dir(a)]
+        return {"profiles": [{"id": a, "name": n} for a, n in sorted(profiles.items(), key=lambda kv: kv[1].lower())],
+                "installed": await asyncio.get_running_loop().run_in_executor(None, installed)}
+
+    async def delete_profile(self, app_id):
+        """Deletes one game's profile; the game uses the global settings again."""
+        async with Plugin.lock:
+            (Plugin.settings.get("profiles") or {}).pop(str(app_id), None)
+            Plugin._save()
+            if str(app_id) != Plugin.app_id:
+                return {"ok": True, "params": []}  # nothing on screen changes
+            return await Plugin._apply()
+
     async def remove_all_profiles(self):
-        """Removes every per-game profile; all games use the global settings again."""
+        """Deletes every per-game profile; all games use the global settings again."""
         async with Plugin.lock:
             Plugin.settings["profiles"] = {}
             Plugin._save()
@@ -1874,7 +1902,7 @@ class Plugin:
                 # gamescope went down right after a shader was set, without a reboot
                 logger.error("previous shader did not survive; starting with shader disabled")
                 crashed_app = guard.get("app_id")
-                prof = Plugin.settings.get("profiles", {}).get(crashed_app) if crashed_app else None
+                prof = Plugin._profile(crashed_app)
                 (prof if prof is not None else Plugin.settings)["enabled"] = False
                 Plugin._save()
                 Plugin.last_error = CRASH_MESSAGE

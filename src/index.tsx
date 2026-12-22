@@ -1,5 +1,6 @@
 import { ConfirmModal, DropdownOption, Focusable, ModalRoot, PanelSection, PanelSectionRow, Router, SliderField, TextField, ToggleField, showModal, staticClasses } from "@decky/ui";
 import { ButtonItem, DialogButton, Dropdown } from "./menufocus";
+import { askDelete, GameProfile, GameProfileList, installedProfiles } from "./gameprofiles";
 import { callable, definePlugin } from "@decky/api";
 import { useEffect, useState } from "react";
 import { MdMonitor } from "react-icons/md";
@@ -41,7 +42,8 @@ type Settings = {
   app_id: string | null;
   app_name: string | null;
   profile_active: boolean;
-  profile_count: number; // games with their own settings
+  profile_exists: boolean; // the running game has a profile (also switched off)
+  profile_count: number; // games with a profile
   frame_generation_by: string[]; // Decky Smooth Frames / Decky LS generate frames in this game
 };
 type ApplyResult = { ok: boolean; error?: string; warning?: string | null; params: Param[] };
@@ -55,6 +57,8 @@ const resetParams = callable<[string], ApplyResult>("reset_params");
 const reapply = callable<[], ApplyResult>("reapply");
 const setInGame = callable<[boolean, string | null, string | null], ApplyResult>("set_in_game");
 const setProfile = callable<[boolean], ApplyResult>("set_profile");
+const getProfiles = callable<[], { profiles: GameProfile[]; installed: string[] }>("get_profiles");
+const deleteProfile = callable<[string], ApplyResult>("delete_profile");
 const removeAllProfiles = callable<[], ApplyResult>("remove_all_profiles");
 const getCustomDir = callable<[], string>("get_custom_dir");
 const setParams = callable<[string, Record<string, number>], ApplyResult>("set_params");
@@ -522,6 +526,14 @@ function Content() {
     await refresh();
   };
 
+  // The buttons stay where they are after their press (see gameprofiles.tsx).
+  const [hadProfile, setHadProfile] = useState<string | null>(null);
+  const [hadProfiles, setHadProfiles] = useState(false);
+  useEffect(() => {
+    if (settings?.profile_exists) setHadProfile(settings.app_id);
+    if (settings && settings.profile_count > 0) setHadProfiles(true);
+  }, [settings?.profile_exists, settings?.app_id, settings?.profile_count]);
+
   const modeOptions: DropdownOption[] = [
     { data: "system", label: "Presets" },
     { data: "manual", label: "Manual" },
@@ -593,7 +605,7 @@ function Content() {
         )}
       </PanelSection>
 
-      {(settings.app_id || settings.profile_count > 0) && (
+      {(settings.app_id || settings.profile_count > 0 || hadProfiles) && (
         <PanelSection title="Game Profile">
           {settings.app_id && (
           <PanelSectionRow>
@@ -602,7 +614,9 @@ function Content() {
               description={
                 settings.profile_active
                   ? `Only applies to ${settings.app_name ?? "this game"}`
-                  : `Turn on to give ${settings.app_name ?? "this game"} its own settings`
+                  : settings.profile_exists
+                    ? "Off – this game's profile is kept."
+                    : `Turn on to give ${settings.app_name ?? "this game"} its own settings`
               }
               checked={settings.profile_active}
               onChange={async (v) => {
@@ -612,28 +626,55 @@ function Content() {
             />
           </PanelSectionRow>
           )}
-          {settings.profile_count > 0 && (
+          {settings.app_id && (settings.profile_exists || hadProfile === settings.app_id) && (
             <PanelSectionRow>
               <ButtonItem
                 layout="below"
-                onClick={() =>
-                  showModal(
-                    <ConfirmModal
-                      strTitle="Remove all game profiles?"
-                      strDescription={`${settings.profile_count} ${settings.profile_count === 1 ? "game has its" : "games have their"} own settings. After removing them, every game uses the global settings.`}
-                      strOKButtonText="Remove"
-                      onOK={async () => {
-                        await run(() => removeAllProfiles());
-                        await refresh();
-                      }}
-                    />
-                  )
-                }
+                onClick={() => {
+                  const id = settings.app_id;
+                  if (!id || !settings.profile_exists) return;
+                  askDelete(
+                    "Delete game profile?",
+                    `The settings of ${settings.app_name ?? "this game"} are deleted. The game then uses the global settings.`,
+                    async () => {
+                      await run(() => withNotice(effectLive(settings), settings.preset, () => deleteProfile(id)));
+                      await refresh();
+                    },
+                  );
+                }}
               >
-                Remove all game profiles ({settings.profile_count})
+                {settings.profile_exists ? "Delete game profile" : "Profile deleted"}
               </ButtonItem>
             </PanelSectionRow>
           )}
+          <GameProfileList
+            load={async () => {
+              const p = await getProfiles();
+              return installedProfiles(p.profiles, p.installed, false);
+            }}
+            remove={async (p) => {
+              await run(() => deleteProfile(p.id));
+              await refresh();
+            }}
+          />
+          <PanelSectionRow>
+            <ButtonItem
+              layout="below"
+              onClick={() => {
+                if (settings.profile_count === 0) return;
+                askDelete(
+                  "Delete all game profiles?",
+                  "The settings of all games are deleted. Every game then uses the global settings.",
+                  async () => {
+                    await run(() => removeAllProfiles());
+                    await refresh();
+                  },
+                );
+              }}
+            >
+              {settings.profile_count === 0 ? "No game profiles" : "Delete all game profiles"}
+            </ButtonItem>
+          </PanelSectionRow>
         </PanelSection>
       )}
 
