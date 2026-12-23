@@ -6,6 +6,14 @@ Decky Glass (formerly *DeckGlass*) is a Decky plugin that puts **RetroArch shade
 
 **Also comes with CRT Vibe** – a CRT look for modern, high-resolution games (phosphor mask, glow and a gently curved screen that keep the game sharp), from the ReShade presets by Vilithos, ported to slang. Use it at pixel size 1.
 
+<p align="center">
+  <img src="docs/images/screenshot.png" width="320" alt="Decky Glass in the Quick Access Menu">
+  <img src="docs/images/crt-vibe.png" width="640" alt="CRT Vibe: before and after">
+  <br>
+  <sub>The plugin's own interface, rendered outside of Steam with example values.</sub><br>
+<sub>CRT Vibe (<code>slots-pixelart</code>) on a test picture: original on the left, with the shader on the right. This shows the shader's output, not the app's window.</sub>
+</p>
+
 ## How it works
 
 gamescope can apply ReShade effects (`.fx`) to the image of the running game. Decky Glass converts RetroArch presets (`.slangp`) into such an effect, right on the device:
