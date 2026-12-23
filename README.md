@@ -14,6 +14,20 @@ Decky Glass (formerly *DeckGlass*) is a Decky plugin that puts **RetroArch shade
 <sub>CRT Vibe (<code>slots-pixelart</code>) on a test picture: original on the left, with the shader on the right. This shows the shader's output, not the app's window.</sub>
 </p>
 
+## Install
+
+**Type:** Decky plugin, for SteamOS devices only (Steam Deck, Legion Go S, Steam Machine …). It is not in the Decky Plugin Store, and there is no Windows or Mac version.
+
+1. Install [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) if you do not have it yet.
+2. Open the Quick Access Menu (**…** button) → Decky (plug icon) → **gear icon** → **General** and turn on **Developer mode**.
+3. Download `Decky-Glass-<version>.zip` from the [latest release](https://github.com/lumen-tools/Decky-Glass/releases/latest), for example in desktop mode. Do not unzip it.
+4. Back in Decky's settings, open **Developer** → **Install Plugin from ZIP File** and choose the file.
+5. Open **Decky Glass** in the Quick Access Menu, choose a shader and turn on **Enable shader**.
+
+**Update:** install the new version the same way, over the old one. Your settings, save states and own shaders are kept, also when updating from DeckGlass.
+
+**Uninstall:** Decky → gear icon → **Plugins** → **⋯** next to Decky Glass → **Uninstall**.
+
 ## How it works
 
 gamescope can apply ReShade effects (`.fx`) to the image of the running game. Decky Glass converts RetroArch presets (`.slangp`) into such an effect, right on the device:
